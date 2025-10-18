@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Admin Panel</title>
+<style>
+body { font-family:'Segoe UI',sans-serif; background:#f5f7fa; padding:20px; margin:0; }
+.header { display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; }
+.menu { font-size:30px; cursor:pointer; position:relative; }
+.dropdown { display:none; position:absolute; top:35px; left:0; background:#fff; color:#333; border-radius:8px; overflow:hidden; box-shadow:0 5px 15px rgba(0,0,0,0.2); z-index:10; }
+.dropdown div { padding:10px 15px; cursor:pointer; border-bottom:1px solid #ccc; }
+.dropdown div:hover { background:#f2f2f2; }
+h2 { text-align:center; margin:0; flex:1; }
+.dashboard { display:flex; justify-content:space-around; margin-bottom:20px; flex-wrap:wrap; }
+.card { background:#fff; padding:15px 20px; border-radius:12px; box-shadow:0 5px 15px rgba(0,0,0,0.1); text-align:center; min-width:120px; margin:5px; }
+.upload-card { background:#fff; padding:15px; margin:10px 0; border-radius:12px; box-shadow:0 5px 15px rgba(0,0,0,0.1); position:relative;} 
+.payment-entry { background:#e6f7ff; padding:15px; margin:10px 0; border-radius:12px; box-shadow:0 2px 10px rgba(0,0,0,0.1); border-left: 5px solid #007bff;}
+img, video, embed { max-width:100%; border-radius:8px; margin:10px 0; }
+textarea, button, select, input[type="file"] { width:100%; padding:10px; margin:5px 0; border-radius:8px; border:1px solid #ccc; font-size:16px; box-sizing:border-box; }
+button { background:#007bff; color:#fff; border:none; cursor:pointer; transition:0.3s; margin-top: 5px; }
+button:hover { background:#0056b3; }
+.reject-btn { background:#dc3545; }
+.reject-btn:hover { background:#c82333; }
+.approve-btn { background:#28a745; margin-right: 5px; }
+.approve-btn:hover { background:#218838; }
+.completed { text-decoration:line-through; color:gray; }
+#popup { position:fixed; top:50%; left:50%; transform:translate(-50%,-50%); background:#4CAF50; color:#fff; padding:20px 30px; border-radius:12px; display:none; font-size:18px; z-index:100; text-align:center; }
+
+/* Admin Delete Button */
+.admin-delete-btn { position: absolute; top: 10px; right: 10px; background: #dc3545; color: white; border: none; border-radius: 5px; padding: 5px 10px; cursor: pointer; font-size: 14px; }
+.admin-delete-btn:hover { background: #c82333; }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="menu" id="menuBtn">⋮
+    <div class="dropdown" id="dropdown">
+      <div onclick="showHome()">Home</div>
+      <div onclick="showPaymentHistory()">Payment History</div>
+    </div>
+  </div>
+  <h2 id="panelTitle">Admin Panel</h2>
+</div>
+
+<div id="homeContent">
+<div class="dashboard">
+  <div class="card">Total Uploads: <span id="totalUploads">0</span></div>
+  <div class="card">Pending Replies: <span id="pendingReplies">0</span></div>
+  <div class="card">Completed Orders: <span id="completedOrders">0</span></div>
+</div>
+
+<select id="filterCategory">
+  <option value="All">All Categories</option>
+  <option value="Gaming Thumbnail 99₹">Gaming Thumbnail 99₹</option>
+  <option value="Thumbnail Design 99₹">Thumbnail Design 99₹</option>
+  <option value="Graphics Design 199₹">Graphics Design 199₹</option>
+  <option value="Video Editing 199₹">Video Editing 199₹</option>
+  <option value="Gaming Video Editing 199₹">Gaming Video Editing 199₹</option>
+  <option value="Photo Editing 99₹">Photo Editing 99₹</option>
+  <option value="Premium Photo Editing 199₹">Premium Photo Editing 199₹</option>
+  <option value="Other Things">Other Things</option>
+</select>
+
+<div id="uploadsContainer"></div>
+</div>
+
+<div id="paymentHistoryContent" style="display:none;">
+    <h3>Awaiting Payment Approval</h3>
+    <div id="paymentContainer"></div>
+</div>
+
+<div id="popup">Action Complete</div>
+
+<script>
+// Load uploads
+let uploads = JSON.parse(localStorage.getItem('uploads')||'[]');
+const homeContainer = document.getElementById('uploadsContainer');
+const paymentContainer = document.getElementById('paymentContainer');
+const filter = document.getElementById('filterCategory');
+const popup = document.getElementById('popup');
+const panelTitle = document.getElementById('panelTitle');
+const dropdown = document.getElementById('dropdown');
+const menuBtn = document.getElementById('menuBtn');
+
+// Dropdown Toggle
+menuBtn.addEventListener('click', ()=>{ dropdown.style.display = dropdown.style.display==='block'?'none':'block'; });
+function hideDropdown() { dropdown.style.display='none'; }
+
+// Panel View Handlers
+function showHome(){ 
+    document.getElementById('homeContent').style.display='block'; 
+    document.getElementById('paymentHistoryContent').style.display='none'; 
+    panelTitle.textContent = "Home (Approved Orders)";
+    hideDropdown();
+    renderUploads();
+}
+
+function showPaymentHistory(){
+    document.getElementById('homeContent').style.display='none'; 
+    document.getElementById('paymentHistoryContent').style.display='block'; 
+    panelTitle.textContent = "Payment History";
+    hideDropdown();
+    renderPaymentHistory();
+}
+
+// Utility to show temporary popup message
+function showPopup(message) {
+    popup.textContent = message;
+    popup.style.display = "block";
+    setTimeout(()=>{ popup.style.display = "none"; popup.textContent="Action Complete"; },3000);
+}
+
+// Dashboard update
+function updateDashboard(){
+    const approvedUploads = uploads.filter(u => u.status === 'approved' || u.completed);
+    const total = approvedUploads.length;
+    const pending = approvedUploads.filter(u=>u.status === 'approved' && !u.reply).length;
+    const completed = approvedUploads.filter(u=>u.completed).length;
+    document.getElementById('totalUploads').textContent = total;
+    document.getElementById('pendingReplies').textContent = pending;
+    document.getElementById('completedOrders').textContent = completed;
+}
+
+// Helper to update Local Storage
+function updateUpload(id, newProps) {
+    const numId = Number(id); 
+    const index = uploads.findIndex(u => u.id === numId);
+    if (index !== -1) {
+        uploads[index] = { ...uploads[index], ...newProps };
+        localStorage.setItem('uploads', JSON.stringify(uploads));
+    }
+}
+
+// NEW: Delete item from Admin Panel Home View
+function deleteUpload(id){
+    if(confirm("Are you sure you want to PERMANENTLY delete this order?")){
+        let uploads=JSON.parse(localStorage.getItem('uploads')||'[]');
+        uploads = uploads.filter(u => u.id !== id); 
+        localStorage.setItem('uploads',JSON.stringify(uploads));
+        showPopup("Order Deleted Permanently.");
+        renderUploads();
+        renderPaymentHistory(); 
+    }
+}
+
+
+// ACTION: Approve an item
+function approveUpload(id){
+    updateUpload(id, { status: 'approved' });
+    showPopup("Order Approved and Moved to Home!");
+    renderPaymentHistory();
+    renderUploads();
+}
+
+// ACTION: Reject an item
+function rejectUpload(id){
+    updateUpload(id, { status: 'rejected' });
+    showPopup("Payment Rejected. Item Hidden.");
+    renderPaymentHistory();
+}
+
+// ACTION: Submit Reply
+function submitReply(id){
+    const replyText = document.getElementById(`reply${id}`).value;
+    updateUpload(id, { reply: replyText });
+    showPopup("Submit Successfully");
+    renderUploads();
+}
+
+// ACTION: Upload Completion
+function uploadCompletion(id){
+    const fileInput = document.getElementById(`completionFile${id}`);
+    const file = fileInput.files[0];
+    if(!file){ alert("Please select a file!"); return; }
+    const reader = new FileReader();
+    reader.onload=function(){
+        updateUpload(id, { completionFile: reader.result, completed: true });
+        showPopup("Work marked complete successfully!");
+        renderUploads();
+    }
+    reader.readAsDataURL(file);
+}
+
+// Render Home View (Approved items)
+function renderUploads(){
+    homeContainer.innerHTML = "";
+    let filtered = uploads.filter(u => u.status === 'approved' || u.completed);
+    
+    if(filter.value!=="All"){
+        filtered = filtered.filter(u=>u.category===filter.value);
+    }
+    if(filtered.length===0){ homeContainer.innerHTML="<p>No approved orders found.</p>"; return; }
+
+    filtered.forEach((u)=>{
+        const uniqueId = u.id; // Use unique ID for all elements
+
+        // Original file preview
+        let fileElement="";
+        if(u.file){
+            if(u.file.startsWith("data:image/")){ fileElement=`<img src="${u.file}" alt="Image">`; }
+            else if(u.file.startsWith("data:video/")){ fileElement=`<video src="${u.file}" controls></video>`; }
+            else if(u.file.startsWith("data:application/pdf")){ fileElement=`<embed src="${u.file}" type="application/pdf" width="100%" height="300px">`; }
+        }
+
+        // Completion file preview
+        let completionElement="";
+        if(u.completed && u.completionFile){
+            if(u.completionFile.startsWith("data:image/")){ completionElement=`<img src="${u.completionFile}" alt="Completed File">`; }
+            else if(u.completionFile.startsWith("data:video/")){ completionElement=`<video src="${u.completionFile}" controls></video>`; }
+            else if(u.completionFile.startsWith("data:application/pdf")){ completionElement=`<embed src="${u.completionFile}" type="application/pdf" width="100%" height="300px">`; }
+        }
+
+        const div = document.createElement('div');
+        div.className="upload-card";
+        div.innerHTML=`
+            <h3 class="${u.completed?'completed':''}">${u.name} (${u.category})</h3>
+            <small>${u.timestamp}</small>
+            <p>Price: ₹${u.price}</p>
+            ${fileElement}
+            <p>${u.description}</p>
+            <textarea id="reply${uniqueId}" placeholder="Write reply...">${u.reply}</textarea>
+            <button onclick="submitReply(${uniqueId})">Submit Reply</button>
+            <input type="file" id="completionFile${uniqueId}" accept="image/*,video/*,application/pdf">
+            <button onclick="uploadCompletion(${uniqueId})">Upload Completion File & Mark Complete</button>
+            ${completionElement}
+            <button class="admin-delete-btn" onclick="deleteUpload(${uniqueId})">Delete Order</button>
+        `;
+        homeContainer.appendChild(div);
+    });
+
+    updateDashboard();
+}
+
+// Render Payment History View (Awaiting Approval items)
+function renderPaymentHistory(){
+    paymentContainer.innerHTML = "";
+    const pendingPayments = uploads.filter(u => u.status === 'awaiting_approval');
+
+    if(pendingPayments.length===0){ paymentContainer.innerHTML="<p>No pending payments awaiting approval.</p>"; return; }
+
+    pendingPayments.forEach(u=>{
+        const div = document.createElement('div');
+        div.className="payment-entry";
+        div.innerHTML=`
+            <h4>${u.name} (${u.category})</h4>
+            <small>${u.timestamp}</small>
+            <p>Requested Price: <b>₹${u.price}</b></p>
+            <p>UTR Number: <span style="color:red; font-weight:bold;">${u.utr}</span></p>
+            <p>Description: ${u.description}</p>
+            <button class="approve-btn" onclick="approveUpload(${u.id})">Approve</button>
+            <button class="reject-btn" onclick="rejectUpload(${u.id})">Reject</button>
+            <button class="admin-delete-btn" onclick="deleteUpload(${u.id})">Delete Order</button>
+        `;
+        paymentContainer.appendChild(div);
+    });
+}
+
+filter.addEventListener('change', renderUploads);
+showHome(); // Initial view is Home
+// Interval to keep data updated
+setInterval(()=>{ 
+    uploads=JSON.parse(localStorage.getItem('uploads')||'[]'); 
+    if(document.getElementById('homeContent').style.display!=='none') renderUploads();
+    if(document.getElementById('paymentHistoryContent').style.display!=='none') renderPaymentHistory();
+},5000);
+</script>
+
+</body>
+</html>
